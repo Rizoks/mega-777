@@ -101,10 +101,21 @@ button:focus-visible, .bet-box:focus-visible {
 }
 
 .mode-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+}
+.mode-options {
+    grid-column: 2;
     display: flex;
     justify-content: center;
     gap: 7px;
-    flex: 0 0 auto;
+}
+.mode-bar .restart-btn {
+    grid-column: 3;
+    justify-self: end;
 }
 .mode-btn {
     min-height: 30px;
@@ -291,6 +302,7 @@ button:focus-visible, .bet-box:focus-visible {
 .ctrl-btn:active { transform: scale(.97); }
 .ctrl-btn:disabled { opacity: .48; cursor: not-allowed; }
 .spin-btn { flex: 1.4; color: #271500; border-color: #ffe67b; background: linear-gradient(#ffd52e, #f28a00); box-shadow: 0 3px 9px #d9770055; }
+.restart-btn { flex: 0 0 44px; width: 44px; min-height: 46px; padding: 0; border-radius: 50%; color: #fff1dc; border-color: #b68b65; background: linear-gradient(#674738, #3e2c25); font-size: 1.5rem; line-height: 1; }
 .mega-btn { color: #fff; border-color: #9dc8ff; background: linear-gradient(#468bcc, #22568a); }
 .bonus-btn { color: #fff; border-color: #a5d6a7; background: linear-gradient(#66bb6a, #2e7d32); }
 
@@ -346,8 +358,8 @@ button:focus-visible, .bet-box:focus-visible {
     .reels-section { flex-basis: 0; min-height: 220px; gap: 7px; }
     .info-panel { gap: 5px; padding: 6px; }
     .info-label { font-size: .58rem; letter-spacing: .2px; }
-    .controls-panel { gap: 6px; }
-    .ctrl-btn { min-height: 46px; padding: 8px 5px; font-size: .82rem; }
+    .controls-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .ctrl-btn { min-width: 0; min-height: 46px; padding: 8px 5px; font-size: .82rem; }
 }
 
 @media (max-height: 620px) and (min-width: 561px) {

@@ -20,8 +20,11 @@
 
         <!-- Перемикач режимів (1 ряд / 3 ряди) -->
         <div class="mode-bar">
-            <button class="mode-btn" id="mode-1" data-rows="1">1 РЯД</button>
-            <button class="mode-btn active" id="mode-3" data-rows="3">3 РЯДИ</button>
+            <div class="mode-options">
+                <button class="mode-btn" id="mode-1" data-rows="1">1 РЯД</button>
+                <button class="mode-btn active" id="mode-3" data-rows="3">3 РЯДИ</button>
+            </div>
+            <button class="ctrl-btn restart-btn" id="restart-btn" type="button" aria-label="Рестарт: скинути баланс до 1000 доларів" title="Скинути баланс до 1000$">↻</button>
         </div>
 
         <!-- Центральна зона: барабани -->
@@ -80,6 +83,7 @@
     </div>
 </div>
 
+<script src="game-logic.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

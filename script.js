@@ -15,10 +15,21 @@ const SYMBOLS = [
     { id: '777', label: '777 із короною', image: 'assets/symbols/crowned-777.svg', weight: 6, mult: 35 }
 ];
 
+const FREE_SPIN_SYMBOLS = {
+    10000: 'cherry',
+    15000: 'bitcoin',
+    20000: 'wine',
+    50000: '777'
+};
+
 const STORAGE_KEY = 'megaKrutka777_balance_v1';
+const SPIN_COUNT_STORAGE_KEY = 'megaKrutka777_spins_since_restart_v1';
+const PAID_SPIN_COUNT_STORAGE_KEY = 'megaKrutka777_paid_spins_in_cycle_v1';
 
 // Стан гри
 let balance = loadBalance();
+let completedSpinCount = loadSpinCount();
+let paidSpinsInCycle = loadPaidSpinCount();
 let currentBet = 100;
 const DISPLAY_ROWS = 3;
 let activeMode = 3;
@@ -34,6 +45,7 @@ const balanceDisplay = document.getElementById('balance-display');
 const betDisplay = document.getElementById('bet-display');
 const winDisplay = document.getElementById('win-display');
 const spinBtn = document.getElementById('spin-btn');
+const restartBtn = document.getElementById('restart-btn');
 const megaSpinBtn = document.getElementById('mega-spin-btn');
 const freeBonusBtn = document.getElementById('free-bonus-btn');
 const reelsFrame = document.getElementById('reels-frame');
@@ -121,6 +133,22 @@ function loadBalance() {
 
 function saveBalance() {
     localStorage.setItem(STORAGE_KEY, String(balance));
+}
+
+function loadSpinCount() {
+    return MegaKrutkaGameLogic.parseSpinCount(localStorage.getItem(SPIN_COUNT_STORAGE_KEY));
+}
+
+function saveSpinCount() {
+    localStorage.setItem(SPIN_COUNT_STORAGE_KEY, String(completedSpinCount));
+}
+
+function loadPaidSpinCount() {
+    return MegaKrutkaGameLogic.parsePaidSpinCount(localStorage.getItem(PAID_SPIN_COUNT_STORAGE_KEY));
+}
+
+function savePaidSpinCount() {
+    localStorage.setItem(PAID_SPIN_COUNT_STORAGE_KEY, String(paidSpinsInCycle));
 }
 
 // Форматування чисел (від 1 млн — скорочення млн / млрд)
@@ -215,9 +243,13 @@ function updateUI(lastWin = 0) {
 
     freeBonusBtn.style.display = balance < 100 ? 'block' : 'none';
 
-    const canSpin = !isSpinning && balance >= currentBet;
+    const freeSpinDue = MegaKrutkaGameLogic.isFreeSpinDue(paidSpinsInCycle);
+    spinBtn.textContent = freeSpinDue ? 'БЕЗПЛАТНО' : 'КРУТКА';
+
+    const canSpin = !isSpinning && (freeSpinDue || balance >= currentBet);
     spinBtn.disabled = !canSpin;
-    megaSpinBtn.disabled = isSpinning || balance < 100;
+    restartBtn.disabled = isSpinning;
+    megaSpinBtn.disabled = isSpinning || freeSpinDue || balance < 100;
 }
 
 // Меню ставок
@@ -253,6 +285,9 @@ function spin(useMaxBet = false) {
     if (isSpinning) return;
     initAudio();
 
+    const isFreeSpin = MegaKrutkaGameLogic.isFreeSpinDue(paidSpinsInCycle);
+    if (useMaxBet && isFreeSpin) return;
+
     if (useMaxBet) {
         const affordable = [...BET_VALUES].reverse().find(b => b <= balance);
         if (!affordable) return;
@@ -260,20 +295,29 @@ function spin(useMaxBet = false) {
         renderBetsModal();
     }
 
-    if (balance < currentBet) return;
+    if (!isFreeSpin && balance < currentBet) return;
 
     isSpinning = true;
     winOverlay.innerHTML = '';
-    balance -= currentBet;
-    saveBalance();
+    if (!isFreeSpin) {
+        balance -= currentBet;
+        completedSpinCount++;
+        paidSpinsInCycle = MegaKrutkaGameLogic.advancePaidSpinCount(paidSpinsInCycle, false);
+        saveBalance();
+        saveSpinCount();
+        savePaidSpinCount();
+    }
     updateUI(0);
 
-    // Генеруємо фінальний результат
-    const nextGrid = [
-        [getRandomSymbolId(), getRandomSymbolId(), getRandomSymbolId()],
-        [getRandomSymbolId(), getRandomSymbolId(), getRandomSymbolId()],
-        [getRandomSymbolId(), getRandomSymbolId(), getRandomSymbolId()]
-    ];
+    const freeSpinPrize = isFreeSpin ? MegaKrutkaGameLogic.getFreeSpinPrize(Math.random) : 0;
+    const freeSpinSymbol = FREE_SPIN_SYMBOLS[freeSpinPrize];
+    const nextGrid = MegaKrutkaGameLogic.createSpinGrid({
+        lucky: !isFreeSpin && MegaKrutkaGameLogic.isLuckySpin(completedSpinCount - 1),
+        activeMode,
+        roll: Math.random,
+        randomSymbol: getRandomSymbolId,
+        forcedSymbol: isFreeSpin ? freeSpinSymbol : null
+    });
 
     const windowHeight = document.getElementById('reel-0').clientHeight;
     const cellHeight = windowHeight / DISPLAY_ROWS;
@@ -325,9 +369,21 @@ function spin(useMaxBet = false) {
             if (stoppedCount === 3) {
                 clearInterval(tickInterval);
                 currentGrid = nextGrid;
+                if (isFreeSpin) {
+                    paidSpinsInCycle = MegaKrutkaGameLogic.advancePaidSpinCount(paidSpinsInCycle, true);
+                    balance += freeSpinPrize;
+                    saveBalance();
+                    savePaidSpinCount();
+                    playWinSound(freeSpinPrize === 50000);
+                }
                 isSpinning = false;
                 renderStaticReels();
-                evaluateWin();
+                if (isFreeSpin) {
+                    highlightWinningRows([1]);
+                    updateUI(freeSpinPrize);
+                } else {
+                    evaluateWin();
+                }
             }
         }, duration * 1000);
     }
@@ -374,6 +430,21 @@ function highlightWinningRows(rows) {
     });
 }
 // Події
+function restartGame() {
+    if (isSpinning) return;
+    if (!window.confirm('Скинути баланс до 1000$ і почати заново?')) return;
+
+    balance = 1000;
+    completedSpinCount = 0;
+    paidSpinsInCycle = 0;
+    saveBalance();
+    saveSpinCount();
+    savePaidSpinCount();
+    winOverlay.innerHTML = '';
+    updateUI(0);
+}
+
+restartBtn.addEventListener('click', restartGame);
 spinBtn.addEventListener('click', () => spin(false));
 megaSpinBtn.addEventListener('click', () => spin(true));
 freeBonusBtn.addEventListener('click', () => {

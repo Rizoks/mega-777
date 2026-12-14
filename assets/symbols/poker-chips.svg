@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" role="img" aria-labelledby="title">
-<title id="title">Золотий знак долара</title>
+<title id="title">Зелений знак долара</title>
 <defs>
-  <linearGradient id="dollar-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff5a8"/><stop offset=".24" stop-color="#ffd64c"/><stop offset=".55" stop-color="#e69a19"/><stop offset=".78" stop-color="#ffdf62"/><stop offset="1" stop-color="#a95d0b"/></linearGradient>
-  <linearGradient id="dollar-highlight" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffbd3"/><stop offset="1" stop-color="#f3bb35"/></linearGradient>
+  <linearGradient id="dollar-green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d9ffe0"/><stop offset=".24" stop-color="#7be392"/><stop offset=".55" stop-color="#25b95a"/><stop offset=".78" stop-color="#83e79b"/><stop offset="1" stop-color="#168a3b"/></linearGradient>
+  <linearGradient id="dollar-highlight" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f1fff3"/><stop offset="1" stop-color="#72d98d"/></linearGradient>
   <filter id="dollar-shadow" x="-.2" y="-.15" width="1.5" height="1.4"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="4" dy="6"/><feComponentTransfer><feFuncA type="linear" slope=".65"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
 <!-- Thick, sculpted dollar mark; the canvas outside the sign stays transparent. -->
 <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#dollar-shadow)">
-  <path d="M183 77C168 56 143 47 118 50 88 53 67 72 67 98c0 26 23 38 59 47 35 9 66 19 66 49 0 29-25 49-59 51-29 2-54-9-68-29" stroke="#75410b" stroke-width="34" transform="translate(2 2)"/>
-  <path d="M183 77C168 56 143 47 118 50 88 53 67 72 67 98c0 26 23 38 59 47 35 9 66 19 66 49 0 29-25 49-59 51-29 2-54-9-68-29" stroke="url(#dollar-gold)" stroke-width="30"/>
+  <path d="M183 77C168 56 143 47 118 50 88 53 67 72 67 98c0 26 23 38 59 47 35 9 66 19 66 49 0 29-25 49-59 51-29 2-54-9-68-29" stroke="#124b25" stroke-width="34" transform="translate(2 2)"/>
+  <path d="M183 77C168 56 143 47 118 50 88 53 67 72 67 98c0 26 23 38 59 47 35 9 66 19 66 49 0 29-25 49-59 51-29 2-54-9-68-29" stroke="url(#dollar-green)" stroke-width="30"/>
   <path d="M183 77C168 56 143 47 118 50 88 53 67 72 67 98c0 26 23 38 59 47 35 9 66 19 66 49 0 29-25 49-59 51-29 2-54-9-68-29" stroke="url(#dollar-highlight)" stroke-width="4" opacity=".8"/>
   <path d="M128 27v207" stroke="#75410b" stroke-width="19" transform="translate(2 2)"/>
-  <path d="M128 27v207" stroke="url(#dollar-gold)" stroke-width="15"/>
-  <path d="M125 31v199" stroke="#fff4b0" stroke-width="2.5" opacity=".78"/>
+  <path d="M128 27v207" stroke="url(#dollar-green)" stroke-width="15"/>
+  <path d="M125 31v199" stroke="#e4ffe9" stroke-width="2.5" opacity=".78"/>
 </g>
 </svg>
