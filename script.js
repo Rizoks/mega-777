@@ -8,11 +8,11 @@ const BET_VALUES = [
 // Символи слота (з підвищеною цінністю 777)
 const SYMBOLS = [
     { id: 'cherry', label: '🍒', weight: 32, mult: 2.5 },
-    { id: 'bitcoin', label: 'Монета Bitcoin', image: 'assets/symbols/bitcoin.png', weight: 30, mult: 3 },
-    { id: 'wine', label: 'Пляшка вина', image: 'assets/symbols/wine-bottle.png', weight: 24, mult: 4 },
-    { id: 'chips', label: 'Стос фішок', image: 'assets/symbols/poker-chips.png', weight: 18, mult: 6 },
+    { id: 'bitcoin', label: 'Монета Bitcoin', image: 'assets/symbols/bitcoin.svg', weight: 30, mult: 3 },
+    { id: 'wine', label: 'Пляшка вина', image: 'assets/symbols/wine-bottle.svg', weight: 24, mult: 4 },
+    { id: 'dollar', label: 'Знак долара $', image: 'assets/symbols/poker-chips.svg', weight: 18, mult: 6 },
     { id: 'bar', label: 'BAR', weight: 12, mult: 10, css: 'symbol-bar' },
-    { id: '777', label: '777 із короною', image: 'assets/symbols/crowned-777.png', weight: 6, mult: 35 }
+    { id: '777', label: '777 із короною', image: 'assets/symbols/crowned-777.svg', weight: 6, mult: 35 }
 ];
 
 const STORAGE_KEY = 'megaKrutka777_balance_v1';
@@ -36,8 +36,6 @@ const winDisplay = document.getElementById('win-display');
 const spinBtn = document.getElementById('spin-btn');
 const megaSpinBtn = document.getElementById('mega-spin-btn');
 const freeBonusBtn = document.getElementById('free-bonus-btn');
-const leverTrigger = document.getElementById('lever-trigger');
-const leverArm = document.getElementById('lever-arm');
 const reelsFrame = document.getElementById('reels-frame');
 const winOverlay = document.getElementById('win-overlay');
 const betTrigger = document.getElementById('bet-trigger');
@@ -270,10 +268,6 @@ function spin(useMaxBet = false) {
     saveBalance();
     updateUI(0);
 
-    // Анімація ручки важеля
-    leverArm.classList.add('pulled');
-    setTimeout(() => leverArm.classList.remove('pulled'), 320);
-
     // Генеруємо фінальний результат
     const nextGrid = [
         [getRandomSymbolId(), getRandomSymbolId(), getRandomSymbolId()],
@@ -382,7 +376,6 @@ function highlightWinningRows(rows) {
 // Події
 spinBtn.addEventListener('click', () => spin(false));
 megaSpinBtn.addEventListener('click', () => spin(true));
-leverTrigger.addEventListener('click', () => spin(false));
 freeBonusBtn.addEventListener('click', () => {
     if (balance < 100 && !isSpinning) {
         balance += 100;
