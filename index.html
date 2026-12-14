@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>megaКРУТКА777</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app-container">
+    <div class="slot-machine">
+        <!-- Верхня панель з назвою та лампочками -->
+        <div class="marquee-box">
+            <div class="bulbs-row" id="bulbs-top"></div>
+            <div class="title-wrapper">
+                <h1 class="machine-title">megaКРУТКА777</h1>
+            </div>
+            <div class="bulbs-row" id="bulbs-bottom"></div>
+        </div>
+
+        <!-- Перемикач режимів (1 ряд / 3 ряди) -->
+        <div class="mode-bar">
+            <button class="mode-btn" id="mode-1" data-rows="1">1 РЯД</button>
+            <button class="mode-btn active" id="mode-3" data-rows="3">3 РЯДИ</button>
+        </div>
+
+        <!-- Центральна зона: барабани + важіль -->
+        <div class="reels-section">
+            <div class="reels-frame" id="reels-frame">
+                <div class="reel-window" id="reel-0">
+                    <div class="reel-strip" id="strip-0"></div>
+                </div>
+                <div class="reel-divider"></div>
+                <div class="reel-window" id="reel-1">
+                    <div class="reel-strip" id="strip-1"></div>
+                </div>
+                <div class="reel-divider"></div>
+                <div class="reel-window" id="reel-2">
+                    <div class="reel-strip" id="strip-2"></div>
+                </div>
+                <div class="win-overlay" id="win-overlay"></div>
+            </div>
+
+            <!-- Важіль праворуч -->
+            <div class="lever-container" id="lever-trigger" title="Потягнути важіль">
+                <div class="lever-base"></div>
+                <div class="lever-arm" id="lever-arm">
+                    <div class="lever-knob"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Нижнє інформаційне табло -->
+        <div class="info-panel">
+            <div class="info-box">
+                <span class="info-label">БАЛАНС</span>
+                <span class="info-value" id="balance-display">1000$</span>
+            </div>
+            <div class="info-box bet-box" id="bet-trigger" role="button" tabindex="0" aria-haspopup="dialog" title="Натисніть, щоб змінити ставку">
+                <span class="info-label">СТАВКА · ЗМІНИТИ</span>
+                <span class="info-value" id="bet-display">100$</span>
+            </div>
+            <div class="info-box">
+                <span class="info-label">ВИГРАШ</span>
+                <span class="info-value win-val" id="win-display">0$</span>
+            </div>
+        </div>
+
+        <!-- Кнопки керування -->
+        <div class="controls-panel">
+            <button class="ctrl-btn bonus-btn" id="free-bonus-btn" style="display: none;">
+                +100$ БЕСПЛАТНО
+            </button>
+            <button class="ctrl-btn mega-btn" id="mega-spin-btn">mega Крутка</button>
+            <button class="ctrl-btn spin-btn" id="spin-btn">КРУТКА</button>
+        </div>
+    </div>
+
+    <!-- Модальне вікно вибору ставки -->
+    <div class="modal-backdrop" id="bet-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="bet-modal-title">
+            <div class="modal-header">
+                <span id="bet-modal-title">ОБЕРІТЬ СТАВКУ</span>
+                <button class="close-modal" id="close-modal">&times;</button>
+            </div>
+            <div class="bets-grid" id="bets-grid"></div>
+        </div>
+    </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
