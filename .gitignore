@@ -29,6 +29,7 @@ go.work.sum
 # env file
 .env
 
-# Editor/IDE
-# .idea/
+# Editor/IDE and private local assistant data
+.idea/
+.javarush/
 # .vscode/
