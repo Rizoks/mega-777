@@ -8,6 +8,39 @@ const mobileRules = stylesheet.match(/@media \(max-width: 560px\)\s*\{([\s\S]*?)
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const dollarSvg = fs.readFileSync(path.join(__dirname, 'assets', 'symbols', 'poker-chips.svg'), 'utf8');
 
+test('Supabase adapter loads before the game script while preserving game logic order', () => {
+    const gameLogicScript = html.indexOf('<script src="game-logic.js"></script>');
+    const supabaseScript = html.indexOf('<script src="supabase-client.js"></script>');
+    const gameScript = html.indexOf('<script src="script.js"></script>');
+    assert.ok(gameLogicScript >= 0 && supabaseScript > gameLogicScript && gameScript > supabaseScript);
+});
+
+test('account panel has labelled registration and login forms without replacing game controls', () => {
+    const authPanel = html.match(/<section[^>]*id="auth-panel"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
+    assert.ok(authPanel, 'account panel must exist');
+    assert.match(authPanel, /id="register-form"/);
+    assert.match(authPanel, /id="login-form"/);
+    assert.match(authPanel, /for="register-username"/);
+    assert.match(authPanel, /for="register-email"/);
+    assert.match(authPanel, /for="register-password"/);
+    assert.match(authPanel, /for="login-email"/);
+    assert.match(authPanel, /for="login-password"/);
+    assert.match(authPanel, /id="auth-status"[^>]*aria-live="polite"/);
+    assert.match(authPanel, /id="auth-error"[^>]*aria-live="assertive"/);
+    assert.match(authPanel, /id="profile-retry"/);
+    assert.match(authPanel, /id="action-retry-btn"/);
+    for (const id of ['mode-1', 'mode-3', 'restart-btn', 'spin-btn', 'mega-spin-btn', 'free-bonus-btn', 'balance-display', 'bet-modal']) {
+        assert.match(html, new RegExp(`id="${id}"`), `existing game control ${id} must remain`);
+    }
+});
+
+test('account panel keeps keyboard focus and mobile touch targets', () => {
+    assert.match(stylesheet, /\.auth-panel/);
+    assert.match(stylesheet, /\.auth-form/);
+    assert.match(stylesheet, /\.auth-panel[^}]*:focus-visible|:focus-visible[^}]*\.auth-panel/);
+    assert.match(stylesheet, /@media \(max-width: 560px\)[\s\S]*?\.auth-panel/);
+});
+
 test('mobile controls fit four buttons without forcing a single flex row', () => {
     assert.match(mobileRules, /\.controls-panel\s*\{[^}]*display:\s*grid;/);
     assert.match(mobileRules, /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);

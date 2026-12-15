@@ -20,11 +20,19 @@
 
         <!-- Перемикач режимів (1 ряд / 3 ряди) -->
         <div class="mode-bar">
-            <div class="mode-options">
-                <button class="mode-btn" id="mode-1" data-rows="1">1 РЯД</button>
-                <button class="mode-btn active" id="mode-3" data-rows="3">3 РЯДИ</button>
+            <div class="account-tools">
+                <button class="mode-btn auth-open-btn" id="auth-open-btn" type="button" aria-haspopup="dialog" aria-controls="auth-panel" data-i18n="Акаунт">Акаунт</button>
+                <select id="language-picker" class="language-picker" aria-label="Мова інтерфейсу" data-i18n-aria-label="Мова інтерфейсу">
+                    <option value="uk">Українська</option>
+                    <option value="en">English</option>
+                    <option value="ru">Русский</option>
+                </select>
             </div>
-            <button class="ctrl-btn restart-btn" id="restart-btn" type="button" aria-label="Рестарт: скинути баланс до 1000 доларів" title="Скинути баланс до 1000$">↻</button>
+            <div class="mode-options">
+                <button class="mode-btn" id="mode-1" data-rows="1" data-i18n="1 РЯД">1 РЯД</button>
+                <button class="mode-btn active" id="mode-3" data-rows="3" data-i18n="3 РЯДИ">3 РЯДИ</button>
+            </div>
+            <button class="ctrl-btn restart-btn" id="restart-btn" type="button" aria-label="Рестарт: скинути баланс до 1000 доларів" title="Скинути баланс до 1000$" data-i18n-title="Скинути баланс до 1000$" data-i18n-aria-label="Рестарт: скинути баланс до 1000 доларів">↻</button>
         </div>
 
         <!-- Центральна зона: барабани -->
@@ -48,15 +56,15 @@
         <!-- Нижнє інформаційне табло -->
         <div class="info-panel">
             <div class="info-box">
-                <span class="info-label">БАЛАНС</span>
+                <span class="info-label" data-i18n="БАЛАНС">БАЛАНС</span>
                 <span class="info-value" id="balance-display">1000$</span>
             </div>
-            <div class="info-box bet-box" id="bet-trigger" role="button" tabindex="0" aria-haspopup="dialog" title="Натисніть, щоб змінити ставку">
-                <span class="info-label">СТАВКА · ЗМІНИТИ</span>
+            <div class="info-box bet-box" id="bet-trigger" role="button" tabindex="0" aria-haspopup="dialog" title="Натисніть, щоб змінити ставку" data-i18n-title="Натисніть, щоб змінити ставку">
+                <span class="info-label" data-i18n="СТАВКА · ЗМІНИТИ">СТАВКА · ЗМІНИТИ</span>
                 <span class="info-value" id="bet-display">100$</span>
             </div>
             <div class="info-box">
-                <span class="info-label">ВИГРАШ</span>
+                <span class="info-label" data-i18n="ВИГРАШ">ВИГРАШ</span>
                 <span class="info-value win-val" id="win-display">0$</span>
             </div>
         </div>
@@ -64,18 +72,76 @@
         <!-- Кнопки керування -->
         <div class="controls-panel">
             <button class="ctrl-btn bonus-btn" id="free-bonus-btn" style="display: none;">
-                +100$ БЕСПЛАТНО
+                <span data-i18n="+100$ БЕСПЛАТНО">+100$ БЕСПЛАТНО</span>
             </button>
-            <button class="ctrl-btn mega-btn" id="mega-spin-btn">mega Крутка</button>
-            <button class="ctrl-btn spin-btn" id="spin-btn">КРУТКА</button>
+            <button class="ctrl-btn mega-btn" id="mega-spin-btn" data-i18n="mega Крутка">mega Крутка</button>
+            <button class="ctrl-btn spin-btn" id="spin-btn" data-i18n="КРУТКА">КРУТКА</button>
+            <button class="promo-open-btn" id="promo-open-btn" type="button" data-i18n="PROMO_BUTTON">Промокод</button>
         </div>
     </div>
+
+    <!-- Модальне вікно акаунта; відкривається окремою кнопкою, ігровий корпус не змінюється -->
+    <section class="auth-panel" id="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
+        <div class="auth-card">
+            <div class="auth-header">
+                <h2 id="auth-title" data-i18n="Акаунт гравця">Акаунт гравця</h2>
+                <button class="auth-close-btn" id="auth-close-btn" type="button" aria-label="Закрити вікно акаунта" data-i18n-aria-label="Закрити вікно акаунта">&times;</button>
+            </div>
+            <p class="auth-status" id="auth-status" role="status" aria-live="polite" data-i18n="Грайте як гість або увійдіть, щоб зберігати прогрес.">Грайте як гість або увійдіть, щоб зберігати прогрес.</p>
+            <p class="auth-error" id="auth-error" role="alert" aria-live="assertive" hidden></p>
+
+            <div class="auth-guest" id="auth-guest">
+                <form class="auth-form" id="register-form" novalidate>
+                    <h3 data-i18n="Створити акаунт">Створити акаунт</h3>
+                    <label for="register-username" data-i18n="Нікнейм">Нікнейм</label>
+                    <input id="register-username" name="username" type="text" autocomplete="nickname" maxlength="32" required />
+                    <label for="register-email" data-i18n="Електронна пошта">Електронна пошта</label>
+                    <input id="register-email" name="email" type="email" autocomplete="email" required />
+                    <label for="register-password" data-i18n="Пароль">Пароль</label>
+                    <input id="register-password" name="password" type="password" autocomplete="new-password" required />
+                    <button class="auth-submit-btn" type="submit" data-i18n="Зареєструватися">Зареєструватися</button>
+                </form>
+
+                <form class="auth-form" id="login-form" novalidate>
+                    <h3 data-i18n="Уже маєте акаунт?">Уже маєте акаунт?</h3>
+                    <label for="login-email" data-i18n="Електронна пошта">Електронна пошта</label>
+                    <input id="login-email" name="email" type="email" autocomplete="email" required />
+                    <label for="login-password" data-i18n="Пароль">Пароль</label>
+                    <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+                    <button class="auth-submit-btn" type="submit" data-i18n="Увійти">Увійти</button>
+                </form>
+                <button class="auth-retry-btn" id="resend-confirmation-btn" type="button" data-i18n="Повторно надіслати лист підтвердження" hidden>Повторно надіслати лист підтвердження</button>
+            </div>
+
+            <div class="auth-account" id="auth-account" hidden>
+                <p id="profile-summary"></p>
+                <button class="auth-submit-btn" id="logout-btn" type="button" data-i18n="Вийти з акаунта">Вийти з акаунта</button>
+            </div>
+            <button class="auth-retry-btn" id="profile-retry" type="button" data-i18n="Повторити завантаження профілю" hidden>Повторити завантаження профілю</button>
+            <button class="auth-retry-btn" id="action-retry-btn" type="button" data-i18n="Повторити останню дію" hidden>Повторити останню дію</button>
+        </div>
+    </section>
+
+    <section class="promo-modal-backdrop" id="promo-modal" role="dialog" aria-modal="true" aria-labelledby="promo-title" aria-hidden="true">
+        <div class="modal-content promo-card">
+            <div class="modal-header">
+                <span id="promo-title" data-i18n="PROMO_TITLE">Промокод</span>
+                <button class="close-modal" id="promo-close-btn" type="button" aria-label="Закрити промокод" data-i18n-aria-label="PROMO_CLOSE">&times;</button>
+            </div>
+            <form class="promo-form" id="promo-form" novalidate>
+                <label for="promo-code-input" data-i18n="PROMO_INPUT_LABEL">Введи промокод</label>
+                <input id="promo-code-input" name="code" type="text" autocomplete="off" maxlength="64" />
+                <button class="auth-submit-btn" id="promo-submit-btn" type="submit" data-i18n="PROMO_ACTIVATE">Активувати</button>
+            </form>
+            <p class="promo-status" id="promo-status" role="status" aria-live="polite"></p>
+        </div>
+    </section>
 
     <!-- Модальне вікно вибору ставки -->
     <div class="modal-backdrop" id="bet-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="bet-modal-title">
             <div class="modal-header">
-                <span id="bet-modal-title">ОБЕРІТЬ СТАВКУ</span>
+                <span id="bet-modal-title" data-i18n="ОБЕРІТЬ СТАВКУ">ОБЕРІТЬ СТАВКУ</span>
                 <button class="close-modal" id="close-modal">&times;</button>
             </div>
             <div class="bets-grid" id="bets-grid"></div>
@@ -84,6 +150,8 @@
 </div>
 
 <script src="game-logic.js"></script>
+<script src="supabase-client.js"></script>
+<script src="i18n.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

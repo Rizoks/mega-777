@@ -39,6 +39,13 @@ let currentGrid = [
     ['bitcoin', '777', 'cherry'],
     ['cherry', '777', 'bitcoin']
 ];
+let accountMode = 'restoring';
+let accountProfile = null;
+let supabaseService = null;
+let accountCoordinator = null;
+let pendingAccountAction = null;
+let accountActionInFlight = false;
+let accountInitializationPromise = null;
 
 // Елементи DOM
 const balanceDisplay = document.getElementById('balance-display');
@@ -48,6 +55,13 @@ const spinBtn = document.getElementById('spin-btn');
 const restartBtn = document.getElementById('restart-btn');
 const megaSpinBtn = document.getElementById('mega-spin-btn');
 const freeBonusBtn = document.getElementById('free-bonus-btn');
+const promoOpenBtn = document.getElementById('promo-open-btn');
+const promoModal = document.getElementById('promo-modal');
+const promoForm = document.getElementById('promo-form');
+const promoCodeInput = document.getElementById('promo-code-input');
+const promoSubmitBtn = document.getElementById('promo-submit-btn');
+const promoCloseBtn = document.getElementById('promo-close-btn');
+const promoStatus = document.getElementById('promo-status');
 const reelsFrame = document.getElementById('reels-frame');
 const winOverlay = document.getElementById('win-overlay');
 const betTrigger = document.getElementById('bet-trigger');
@@ -56,6 +70,27 @@ const closeModalBtn = document.getElementById('close-modal');
 const betsGrid = document.getElementById('bets-grid');
 const mode1Btn = document.getElementById('mode-1');
 const mode3Btn = document.getElementById('mode-3');
+const authOpenBtn = document.getElementById('auth-open-btn');
+const authPanel = document.getElementById('auth-panel');
+const authCloseBtn = document.getElementById('auth-close-btn');
+const authStatus = document.getElementById('auth-status');
+const authError = document.getElementById('auth-error');
+const authGuest = document.getElementById('auth-guest');
+const authAccount = document.getElementById('auth-account');
+const profileSummary = document.getElementById('profile-summary');
+const profileRetryBtn = document.getElementById('profile-retry');
+const actionRetryBtn = document.getElementById('action-retry-btn');
+const registerForm = document.getElementById('register-form');
+const loginForm = document.getElementById('login-form');
+const resendConfirmationBtn = document.getElementById('resend-confirmation-btn');
+const logoutBtn = document.getElementById('logout-btn');
+let currentAuthStatusMessage = 'Грайте як гість або увійдіть, щоб зберігати прогрес.';
+let currentAuthErrorMessage = null;
+let currentPromoStatusMessage = '';
+
+function translate(message, params) {
+    return window.MegaKrutkaI18n?.t(message, params) || message;
+}
 
 // Звуковий синтезатор (високий механічний звук прокрутки)
 let audioCtx = null;
@@ -131,7 +166,13 @@ function loadBalance() {
     return 1000;
 }
 
+function canPersistGuestState() {
+    const checker = window.MegaKrutkaSupabase?.mayPersistGuestProgress;
+    return checker ? checker(accountMode) : accountMode === 'guest';
+}
+
 function saveBalance() {
+    if (!canPersistGuestState()) return;
     localStorage.setItem(STORAGE_KEY, String(balance));
 }
 
@@ -140,6 +181,7 @@ function loadSpinCount() {
 }
 
 function saveSpinCount() {
+    if (!canPersistGuestState()) return;
     localStorage.setItem(SPIN_COUNT_STORAGE_KEY, String(completedSpinCount));
 }
 
@@ -148,7 +190,14 @@ function loadPaidSpinCount() {
 }
 
 function savePaidSpinCount() {
+    if (!canPersistGuestState()) return;
     localStorage.setItem(PAID_SPIN_COUNT_STORAGE_KEY, String(paidSpinsInCycle));
+}
+
+function loadGuestProgress() {
+    balance = loadBalance();
+    completedSpinCount = loadSpinCount();
+    paidSpinsInCycle = loadPaidSpinCount();
 }
 
 // Форматування чисел (від 1 млн — скорочення млн / млрд)
@@ -224,11 +273,11 @@ function createSymbolElement(symId, heightPx) {
         const image = document.createElement('img');
         image.className = 'symbol-image';
         image.src = sym.image;
-        image.alt = sym.label;
+        image.alt = translate(sym.label);
         image.draggable = false;
         badge.appendChild(image);
     } else {
-        badge.textContent = sym.label;
+        badge.textContent = translate(sym.label);
     }
 
     cell.appendChild(badge);
@@ -237,19 +286,47 @@ function createSymbolElement(symId, heightPx) {
 
 // Оновлення UI
 function updateUI(lastWin = 0) {
-    balanceDisplay.textContent = formatMoney(balance);
+    const accountReady = accountMode === 'guest' || accountMode === 'authenticated';
+    const actionLocked = isSpinning || accountActionInFlight || Boolean(pendingAccountAction);
+
+    if (accountReady) {
+        balanceDisplay.textContent = formatMoney(balance);
+        winDisplay.textContent = formatMoney(lastWin);
+        freeBonusBtn.style.display = balance < 100 ? 'block' : 'none';
+    } else {
+        balanceDisplay.textContent = '…';
+        winDisplay.textContent = '0$';
+        freeBonusBtn.style.display = 'none';
+    }
     betDisplay.textContent = formatMoney(currentBet);
-    winDisplay.textContent = formatMoney(lastWin);
 
-    freeBonusBtn.style.display = balance < 100 ? 'block' : 'none';
+    const freeSpinDue = accountReady && MegaKrutkaGameLogic.isFreeSpinDue(paidSpinsInCycle);
+    spinBtn.textContent = accountReady
+        ? translate(freeSpinDue ? 'БЕЗПЛАТНО' : 'КРУТКА')
+        : translate('ЗАВАНТАЖЕННЯ');
 
-    const freeSpinDue = MegaKrutkaGameLogic.isFreeSpinDue(paidSpinsInCycle);
-    spinBtn.textContent = freeSpinDue ? 'БЕЗПЛАТНО' : 'КРУТКА';
-
-    const canSpin = !isSpinning && (freeSpinDue || balance >= currentBet);
+    const canSpin = accountReady && !actionLocked && (freeSpinDue || balance >= currentBet);
     spinBtn.disabled = !canSpin;
-    restartBtn.disabled = isSpinning;
-    megaSpinBtn.disabled = isSpinning || freeSpinDue || balance < 100;
+    restartBtn.disabled = !accountReady || actionLocked;
+    megaSpinBtn.disabled = !accountReady || actionLocked || freeSpinDue || balance < 100;
+    freeBonusBtn.disabled = !accountReady || actionLocked;
+    promoSubmitBtn.disabled = accountActionInFlight || isSpinning
+        || (Boolean(pendingAccountAction) && pendingAccountAction.type !== 'promo');
+    mode1Btn.disabled = !accountReady || actionLocked;
+    mode3Btn.disabled = !accountReady || actionLocked;
+    betTrigger.setAttribute('aria-disabled', String(!accountReady || actionLocked));
+    profileRetryBtn.hidden = accountMode !== 'error';
+    actionRetryBtn.hidden = !pendingAccountAction || accountActionInFlight;
+
+    if (actionLocked || accountMode === 'restoring' || accountMode === 'loading') {
+        setAuthFormsDisabled(true);
+    } else if (accountMode === 'guest' || accountMode === 'authenticated') {
+        setAuthFormsDisabled(false);
+    } else {
+        setAuthFormsDisabled(true);
+        logoutBtn.disabled = !accountCoordinator?.getSession();
+    }
+    logoutBtn.disabled = actionLocked || (accountMode !== 'authenticated' && !(accountMode === 'error' && accountCoordinator?.getSession()));
 }
 
 // Меню ставок
@@ -282,7 +359,12 @@ function setRowsMode(rows) {
 
 // Основна механіка обертання барабанів
 function spin(useMaxBet = false) {
-    if (isSpinning) return;
+    if (isSpinning || accountActionInFlight || pendingAccountAction) return;
+    if (accountMode === 'authenticated') {
+        startAccountSpin(useMaxBet);
+        return;
+    }
+    if (accountMode !== 'guest') return;
     initAudio();
 
     const isFreeSpin = MegaKrutkaGameLogic.isFreeSpinDue(paidSpinsInCycle);
@@ -319,49 +401,46 @@ function spin(useMaxBet = false) {
         forcedSymbol: isFreeSpin ? freeSpinSymbol : null
     });
 
+    animateSpinGrid(nextGrid, () => {
+        if (isFreeSpin) {
+            paidSpinsInCycle = MegaKrutkaGameLogic.advancePaidSpinCount(paidSpinsInCycle, true);
+            balance += freeSpinPrize;
+            saveBalance();
+            savePaidSpinCount();
+            playWinSound(freeSpinPrize === 50000);
+            highlightWinningRows([1]);
+            updateUI(freeSpinPrize);
+        } else {
+            evaluateWin();
+        }
+    });
+}
+
+function animateSpinGrid(nextGrid, onComplete) {
     const windowHeight = document.getElementById('reel-0').clientHeight;
     const cellHeight = windowHeight / DISPLAY_ROWS;
     const extraItemsPerReel = [18, 24, 30];
-
-    // Запускаємо високочастотний звук прокрутки
     const tickInterval = setInterval(playHighSpinTick, 55);
-
     let stoppedCount = 0;
 
     for (let col = 0; col < 3; col++) {
         const strip = document.getElementById(`strip-${col}`);
-        const totalFake = extraItemsPerReel[col];
         const sequence = [];
-
-        // Поточні видимі символи зверху
-        for (let r = 0; r < DISPLAY_ROWS; r++) {
-            sequence.push(currentGrid[col][r]);
-        }
-        // Проміжні символи прокрутки
-        for (let i = 0; i < totalFake; i++) {
-            sequence.push(getRandomSymbolId());
-        }
-        // Фінальні символи внизу
-        for (let r = 0; r < DISPLAY_ROWS; r++) {
-            sequence.push(nextGrid[col][r]);
-        }
+        for (let row = 0; row < DISPLAY_ROWS; row++) sequence.push(currentGrid[col][row]);
+        for (let i = 0; i < extraItemsPerReel[col]; i++) sequence.push(getRandomSymbolId());
+        for (let row = 0; row < DISPLAY_ROWS; row++) sequence.push(nextGrid[col][row]);
 
         strip.style.transition = 'none';
         strip.style.transform = 'translateY(0px)';
         strip.innerHTML = '';
-        sequence.forEach(symId => {
-            strip.appendChild(createSymbolElement(symId, cellHeight));
-        });
+        sequence.forEach(symId => strip.appendChild(createSymbolElement(symId, cellHeight)));
 
         const targetY = -((sequence.length - DISPLAY_ROWS) * cellHeight);
         const duration = 1.1 + col * 0.35;
-
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                strip.style.transition = `transform ${duration}s cubic-bezier(0.15, 0.88, 0.25, 1.02)`;
-                strip.style.transform = `translateY(${targetY}px)`;
-            });
-        });
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            strip.style.transition = `transform ${duration}s cubic-bezier(0.15, 0.88, 0.25, 1.02)`;
+            strip.style.transform = `translateY(${targetY}px)`;
+        }));
 
         setTimeout(() => {
             playReelStopSound();
@@ -369,25 +448,624 @@ function spin(useMaxBet = false) {
             if (stoppedCount === 3) {
                 clearInterval(tickInterval);
                 currentGrid = nextGrid;
-                if (isFreeSpin) {
-                    paidSpinsInCycle = MegaKrutkaGameLogic.advancePaidSpinCount(paidSpinsInCycle, true);
-                    balance += freeSpinPrize;
-                    saveBalance();
-                    savePaidSpinCount();
-                    playWinSound(freeSpinPrize === 50000);
-                }
                 isSpinning = false;
                 renderStaticReels();
-                if (isFreeSpin) {
-                    highlightWinningRows([1]);
-                    updateUI(freeSpinPrize);
-                } else {
-                    evaluateWin();
-                }
+                onComplete();
             }
         }, duration * 1000);
     }
 }
+const MAX_ACCOUNT_BALANCE = 9007199254740991;
+
+function setAuthStatus(message) {
+    currentAuthStatusMessage = message;
+    authStatus.textContent = translate(message);
+}
+
+function setPromoStatus(message) {
+    currentPromoStatusMessage = message;
+    promoStatus.textContent = translate(message);
+}
+
+function promoErrorMessage(error) {
+    const message = String(error?.message || error?.error_description || error || '').toLowerCase();
+    if (message.includes('invalid_promo_code')) return 'PROMO_INVALID';
+    if (message.includes('promo_already_redeemed')) return 'PROMO_ALREADY_USED';
+    return window.MegaKrutkaSupabase.getSupabaseErrorMessage(error);
+}
+
+function clearAuthError() {
+    currentAuthErrorMessage = null;
+    authError.textContent = '';
+    authError.hidden = true;
+}
+
+function showAuthError(errorOrMessage, reopen = true) {
+    const message = typeof errorOrMessage === 'string'
+        ? errorOrMessage
+        : window.MegaKrutkaSupabase.getSupabaseErrorMessage(errorOrMessage);
+    currentAuthErrorMessage = message;
+    authError.textContent = translate(message);
+    authError.hidden = false;
+    if (reopen) openAuthPanel();
+}
+
+function setAuthFormsDisabled(disabled) {
+    authPanel.querySelectorAll('input, form button, #logout-btn, #resend-confirmation-btn').forEach(element => {
+        element.disabled = disabled;
+    });
+}
+
+function openAuthPanel() {
+    authPanel.hidden = false;
+    const focusTarget = pendingAccountAction
+        ? actionRetryBtn
+        : (accountMode === 'authenticated' ? logoutBtn : authPanel.querySelector('input:not(:disabled)'));
+    (focusTarget || authCloseBtn).focus();
+}
+
+function closeAuthPanel() {
+    authPanel.hidden = true;
+    authOpenBtn.focus();
+}
+
+function applyAccountProfile(profile) {
+    const nextBalance = Number(profile?.balance);
+    if (!Number.isSafeInteger(nextBalance) || nextBalance < 0 || nextBalance > MAX_ACCOUNT_BALANCE) {
+        throw new Error('balance_out_of_supported_range');
+    }
+    balance = nextBalance;
+    completedSpinCount = MegaKrutkaGameLogic.parseSpinCount(profile.completed_spin_count);
+    paidSpinsInCycle = MegaKrutkaGameLogic.parsePaidSpinCount(profile.paid_spins_in_cycle);
+    accountProfile = { ...accountProfile, ...profile, balance: String(nextBalance) };
+    const username = String(accountProfile.username || 'Гравець');
+    authOpenBtn.textContent = username;
+    profileSummary.textContent = translate('PROFILE_SUMMARY', {
+        username,
+        level: accountProfile.level ?? 1,
+        balance: formatMoney(balance)
+    });
+    authGuest.hidden = true;
+    authAccount.hidden = false;
+    resendConfirmationBtn.hidden = true;
+    profileRetryBtn.hidden = true;
+    accountMode = 'authenticated';
+    updateUI(0);
+}
+
+function applyAccountMutation(result) {
+    applyAccountProfile({ ...(accountProfile || {}), ...result });
+}
+
+function enterGuestMode(message = 'Грайте як гість або увійдіть, щоб зберігати прогрес.') {
+    accountMode = 'guest';
+    accountProfile = null;
+    pendingAccountAction = null;
+    authOpenBtn.textContent = translate('Акаунт');
+    authGuest.hidden = false;
+    authAccount.hidden = true;
+    profileRetryBtn.hidden = true;
+    actionRetryBtn.hidden = true;
+    clearAuthError();
+    setAuthStatus(message);
+    loadGuestProgress();
+    updateUI(0);
+}
+
+function hasSupportedSpinResult(result) {
+    const validSymbols = new Set(SYMBOLS.map(symbol => symbol.id));
+    return Array.isArray(result?.grid)
+        && result.grid.length === 3
+        && result.grid.every(column => Array.isArray(column) && column.length === DISPLAY_ROWS && column.every(id => validSymbols.has(id)))
+        && Array.isArray(result.winning_rows)
+        && result.winning_rows.every(row => Number.isInteger(row) && row >= 0 && row < DISPLAY_ROWS);
+}
+
+function createRequestId() {
+    if (!window.crypto || typeof window.crypto.randomUUID !== 'function') {
+        throw new Error('request_id_unavailable');
+    }
+    return window.crypto.randomUUID();
+}
+
+function isAmbiguousNetworkError(error) {
+    const message = String(error?.message || error || '').toLowerCase();
+    return message.includes('failed to fetch') || message.includes('network') || message.includes('timeout') || message.includes('fetcherror');
+}
+
+function startAccountSpin(useMaxBet) {
+    const freeSpinDue = MegaKrutkaGameLogic.isFreeSpinDue(paidSpinsInCycle);
+    if (useMaxBet && freeSpinDue) return;
+    if (useMaxBet) {
+        const affordable = [...BET_VALUES].reverse().find(value => value <= balance);
+        if (!affordable) return;
+        currentBet = affordable;
+        renderBetsModal();
+    }
+    if (!freeSpinDue && balance < currentBet) return;
+
+    initAudio();
+    try {
+        pendingAccountAction = {
+            type: 'spin',
+            ownerId: accountProfile.id,
+            requestId: createRequestId(),
+            payload: { bet: currentBet, rows: activeMode }
+        };
+    } catch (error) {
+        showAuthError(error);
+        return;
+    }
+    isSpinning = true;
+    winOverlay.innerHTML = '';
+    updateUI(0);
+    executePendingAccountAction();
+}
+
+async function executePendingAccountAction() {
+    if (!pendingAccountAction || accountActionInFlight || !supabaseService) return;
+    const action = pendingAccountAction;
+    const runOwnedAction = window.MegaKrutkaSupabase?.runOwnedAccountAction;
+    if (!runOwnedAction) return;
+
+    accountActionInFlight = true;
+    updateUI(0);
+    try {
+        const execution = await runOwnedAction(action, {
+            mode: accountMode,
+            profileId: accountProfile?.id,
+            sessionId: accountCoordinator?.getSession()?.user?.id
+        }, currentAction => {
+            if (currentAction.type === 'spin') {
+                return supabaseService.spin({
+                    requestId: currentAction.requestId,
+                    bet: currentAction.payload.bet,
+                    rows: currentAction.payload.rows
+                });
+            }
+            if (currentAction.type === 'reset') return supabaseService.reset({ requestId: currentAction.requestId });
+            if (currentAction.type === 'bonus') return supabaseService.claimBonus({ requestId: currentAction.requestId });
+            if (currentAction.type === 'promo') {
+                return supabaseService.redeemPromo({
+                    requestId: currentAction.requestId,
+                    code: currentAction.payload.code
+                });
+            }
+            throw new Error('unknown_account_action');
+        });
+        if (!execution.executed) {
+            if (pendingAccountAction === action) pendingAccountAction = null;
+            accountActionInFlight = false;
+            isSpinning = false;
+            if (action.type === 'promo') setPromoStatus('PROMO_ACCOUNT_CHANGED');
+            else setAuthStatus('Акаунт змінився або ще завантажується. Попередню дію не повторено.');
+            updateUI(0);
+            return;
+        }
+
+        const result = execution.result;
+        if (action.type === 'spin') {
+            if (accountMode !== 'authenticated' || accountProfile?.id !== action.ownerId) {
+                if (pendingAccountAction === action) pendingAccountAction = null;
+                accountActionInFlight = false;
+                isSpinning = false;
+                updateUI(0);
+                return;
+            }
+            if (!hasSupportedSpinResult(result)) {
+                pendingAccountAction = null;
+                accountActionInFlight = false;
+                isSpinning = false;
+                await accountCoordinator?.retry();
+                throw new Error('invalid_spin_response');
+            }
+            pendingAccountAction = null;
+            accountActionInFlight = false;
+            animateSpinGrid(result.grid, () => {
+                if (accountMode !== 'authenticated' || accountProfile?.id !== action.ownerId) {
+                    isSpinning = false;
+                    accountActionInFlight = false;
+                    updateUI(0);
+                    return;
+                }
+                applyAccountMutation(result);
+                highlightWinningRows(result.winning_rows);
+                if (Number(result.win) > 0) playWinSound(Boolean(result.jackpot));
+                updateUI(Number(result.win));
+            });
+            return;
+        }
+
+        if (accountMode !== 'authenticated' || accountProfile?.id !== action.ownerId) {
+            if (pendingAccountAction === action) pendingAccountAction = null;
+            accountActionInFlight = false;
+            if (action.type === 'promo') setPromoStatus('PROMO_ACCOUNT_CHANGED');
+            updateUI(0);
+            return;
+        }
+        pendingAccountAction = null;
+        accountActionInFlight = false;
+        applyAccountMutation(result);
+        winOverlay.innerHTML = '';
+        if (action.type === 'promo') {
+            setPromoStatus('PROMO_SUCCESS');
+            clearAuthError();
+            updateUI(0);
+            return;
+        }
+        setAuthStatus(action.type === 'reset' ? 'Баланс скинуто до 1000$.' : 'Бонус +100$ зараховано.');
+        clearAuthError();
+        updateUI(0);
+    } catch (error) {
+        if (accountMode !== 'authenticated' || accountProfile?.id !== action.ownerId) {
+            if (pendingAccountAction === action) pendingAccountAction = null;
+            accountActionInFlight = false;
+            isSpinning = false;
+            if (action.type === 'promo') setPromoStatus('PROMO_ACCOUNT_CHANGED');
+            updateUI(0);
+            return;
+        }
+        accountActionInFlight = false;
+        isSpinning = false;
+        if (!isAmbiguousNetworkError(error)) pendingAccountAction = null;
+        if (action.type === 'promo') setPromoStatus(promoErrorMessage(error));
+        else showAuthError(error);
+        updateUI(0);
+    }
+}
+
+function isEmailNotConfirmedError(error) {
+    const message = String(error?.message || error?.error_description || error || '').toLowerCase();
+    return message.includes('email not confirmed') || message.includes('email_not_confirmed');
+}
+
+function initializeAccountAuth() {
+    if (accountInitializationPromise) return accountInitializationPromise;
+    accountInitializationPromise = initializeAccountAuthOnce().finally(() => {
+        accountInitializationPromise = null;
+    });
+    return accountInitializationPromise;
+}
+
+async function initializeAccountAuthOnce() {
+    const supabaseApi = window.MegaKrutkaSupabase;
+    if (!supabaseApi) {
+        enterGuestMode('Сервіс акаунтів не завантажився. Поки граєш як гість.');
+        return;
+    }
+    try {
+        accountMode = 'restoring';
+        updateUI(0);
+        supabaseService = await supabaseApi.createSupabaseService();
+        accountCoordinator = supabaseApi.createAuthCoordinator(supabaseService, {
+            onLoading(stage) {
+                accountMode = stage === 'session' ? 'restoring' : 'loading';
+                const nextSessionId = accountCoordinator?.getSession()?.user?.id;
+                if (stage === 'profile' && pendingAccountAction && pendingAccountAction.ownerId !== nextSessionId) {
+                    pendingAccountAction = null;
+                    setAuthStatus('Акаунт змінився. Незавершений попередній запит не буде повторено.');
+                }
+                authOpenBtn.textContent = translate('Завантаження…');
+                authGuest.hidden = false;
+                authAccount.hidden = true;
+                setAuthFormsDisabled(true);
+                clearAuthError();
+                setAuthStatus(stage === 'session' ? 'Відновлюю сесію…' : 'Завантажую профіль…');
+                updateUI(0);
+            },
+            onAuthenticated(profile) {
+                setAuthFormsDisabled(false);
+                clearAuthError();
+                setAuthStatus('Прогрес зберігається в акаунті.');
+                try {
+                    applyAccountProfile(profile);
+                } catch (error) {
+                    accountMode = 'error';
+                    showAuthError(error);
+                    updateUI(0);
+                }
+            },
+            onGuest() {
+                setAuthFormsDisabled(false);
+                enterGuestMode();
+            },
+            onError(error) {
+                accountMode = 'error';
+                authOpenBtn.textContent = translate('Повторити');
+                const hasSession = Boolean(accountCoordinator?.getSession());
+                authGuest.hidden = hasSession;
+                authAccount.hidden = !hasSession;
+                if (hasSession) profileSummary.textContent = translate('Не вдалося завантажити профіль.');
+                setAuthFormsDisabled(true);
+                if (hasSession) logoutBtn.disabled = false;
+                showAuthError(error, false);
+                updateUI(0);
+            }
+        });
+        await accountCoordinator.start();
+    } catch (error) {
+        // If the CDN itself is unavailable there is no session to restore; guest play remains local.
+        enterGuestMode('Сервіс акаунтів недоступний. Прогрес гостя зберігається окремо.');
+        showAuthError(error, false);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    setAuthStatus(currentAuthStatusMessage);
+    updateUI(0);
+});
+
+document.addEventListener('mega-krutka-language-change', () => {
+    setAuthStatus(currentAuthStatusMessage);
+    if (currentPromoStatusMessage) promoStatus.textContent = translate(currentPromoStatusMessage);
+    if (currentAuthErrorMessage !== null) {
+        authError.textContent = translate(currentAuthErrorMessage);
+    }
+    if (accountMode === 'authenticated' && accountProfile) {
+        profileSummary.textContent = translate('PROFILE_SUMMARY', {
+            username: String(accountProfile.username || 'Гравець'),
+            level: accountProfile.level ?? 1,
+            balance: formatMoney(balance)
+        });
+    }
+    if (accountMode === 'error' && accountCoordinator?.getSession()) {
+        profileSummary.textContent = translate('Не вдалося завантажити профіль.');
+    }
+    updateUI(0);
+    if (!isSpinning) renderStaticReels();
+});
+
+registerForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!supabaseService) {
+        showAuthError('Сервіс акаунтів недоступний. Гостьова гра працює, спробуй пізніше.', false);
+        return;
+    }
+    if (accountActionInFlight || isSpinning) return;
+    const input = Object.fromEntries(new FormData(registerForm));
+    const validationError = window.MegaKrutkaSupabase.validateRegistration(input);
+    if (validationError) {
+        showAuthError(validationError, false);
+        return;
+    }
+    accountActionInFlight = true;
+    setAuthFormsDisabled(true);
+    clearAuthError();
+    setAuthStatus('Створюю акаунт…');
+    updateUI(0);
+    try {
+        const result = await supabaseService.signUp(input);
+        const email = String(input.email).trim();
+        registerForm.reset();
+        loginForm.elements.email.value = email;
+        loginForm.elements.password.value = '';
+        if (!result?.session) {
+            resendConfirmationBtn.hidden = false;
+            setAuthStatus('Перевір пошту й підтверди адресу, щоб завершити реєстрацію.');
+        } else {
+            setAuthStatus('Акаунт створено. Завантажую профіль…');
+            await accountCoordinator.start();
+        }
+    } catch (error) {
+        showAuthError(error, false);
+    } finally {
+        accountActionInFlight = false;
+        updateUI(0);
+    }
+});
+
+loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!supabaseService) {
+        showAuthError('Сервіс акаунтів недоступний. Гостьова гра працює, спробуй пізніше.', false);
+        return;
+    }
+    if (accountActionInFlight || isSpinning) return;
+    const input = Object.fromEntries(new FormData(loginForm));
+    const validationError = window.MegaKrutkaSupabase.validateLogin(input);
+    if (validationError) {
+        showAuthError(validationError, false);
+        return;
+    }
+    accountActionInFlight = true;
+    setAuthFormsDisabled(true);
+    clearAuthError();
+    setAuthStatus('Входжу…');
+    updateUI(0);
+    try {
+        await supabaseService.signIn(input);
+        loginForm.reset();
+        resendConfirmationBtn.hidden = true;
+        await accountCoordinator.start();
+    } catch (error) {
+        if (isEmailNotConfirmedError(error)) {
+            loginForm.elements.email.value = String(input.email).trim();
+            loginForm.elements.password.value = '';
+            resendConfirmationBtn.hidden = false;
+        }
+        showAuthError(error, false);
+    } finally {
+        accountActionInFlight = false;
+        updateUI(0);
+    }
+});
+
+resendConfirmationBtn.addEventListener('click', async () => {
+    if (!supabaseService || accountActionInFlight || isSpinning) return;
+    const email = String(loginForm.elements.email.value || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showAuthError('Перевір адресу електронної пошти.', false);
+        loginForm.elements.email.focus();
+        return;
+    }
+    accountActionInFlight = true;
+    resendConfirmationBtn.disabled = true;
+    clearAuthError();
+    setAuthStatus('AUTH_RESENDING');
+    updateUI(0);
+    try {
+        await supabaseService.resendSignupConfirmation({ email });
+        setAuthStatus('AUTH_RESEND_ACCEPTED');
+    } catch (error) {
+        showAuthError(error, false);
+    } finally {
+        accountActionInFlight = false;
+        resendConfirmationBtn.disabled = false;
+        updateUI(0);
+    }
+});
+
+logoutBtn.addEventListener('click', async () => {
+    if (!supabaseService || accountActionInFlight || isSpinning) return;
+    accountActionInFlight = true;
+    setAuthFormsDisabled(true);
+    setAuthStatus('Виходжу з акаунта…');
+    updateUI(0);
+    try {
+        await supabaseService.signOut();
+        await accountCoordinator.start();
+    } catch (error) {
+        showAuthError(error, false);
+    } finally {
+        accountActionInFlight = false;
+        updateUI(0);
+    }
+});
+
+profileRetryBtn.addEventListener('click', async () => {
+    if (!accountCoordinator) {
+        await initializeAccountAuth();
+        return;
+    }
+    profileRetryBtn.disabled = true;
+    clearAuthError();
+    try {
+        await accountCoordinator.retry();
+    } finally {
+        profileRetryBtn.disabled = false;
+    }
+});
+
+function openPromoModal() {
+    promoModal.classList.add('open');
+    promoModal.setAttribute('aria-hidden', 'false');
+    if (accountMode === 'authenticated') {
+        setPromoStatus(pendingAccountAction?.type === 'promo' ? 'PROMO_RETRY_SAME' : '');
+    } else if (accountMode === 'guest' || accountMode === 'error') {
+        setPromoStatus('PROMO_GUEST');
+    } else {
+        setPromoStatus('PROMO_WAIT');
+    }
+    promoCodeInput.focus();
+}
+
+function closePromoModal() {
+    promoModal.classList.remove('open');
+    promoModal.setAttribute('aria-hidden', 'true');
+    promoOpenBtn.focus();
+}
+
+promoOpenBtn.addEventListener('click', openPromoModal);
+promoCloseBtn.addEventListener('click', closePromoModal);
+promoModal.addEventListener('click', event => {
+    if (event.target === promoModal) closePromoModal();
+});
+
+promoForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (accountActionInFlight || isSpinning) return;
+    const code = String(promoCodeInput.value || '').trim().toUpperCase();
+    if (!code) {
+        setPromoStatus('PROMO_EMPTY');
+        promoCodeInput.focus();
+        return;
+    }
+    if (accountMode !== 'authenticated' || !accountProfile?.id) {
+        setPromoStatus(accountMode === 'restoring' || accountMode === 'loading' ? 'PROMO_WAIT' : 'PROMO_GUEST');
+        return;
+    }
+    if (code !== 'КРУТКА777') {
+        setPromoStatus('PROMO_INVALID');
+        return;
+    }
+    if (pendingAccountAction) {
+        const samePendingPromo = pendingAccountAction.type === 'promo'
+            && pendingAccountAction.ownerId === accountProfile.id
+            && pendingAccountAction.payload?.code === code;
+        if (!samePendingPromo) {
+            setPromoStatus('PROMO_OTHER_ACTION_PENDING');
+            return;
+        }
+        setPromoStatus('PROMO_PENDING');
+        await executePendingAccountAction();
+        return;
+    }
+    try {
+        pendingAccountAction = {
+            type: 'promo',
+            ownerId: accountProfile.id,
+            requestId: createRequestId(),
+            payload: { code }
+        };
+        setPromoStatus('PROMO_PENDING');
+        updateUI(0);
+        await executePendingAccountAction();
+    } catch (error) {
+        pendingAccountAction = null;
+        setPromoStatus(promoErrorMessage(error));
+        updateUI(0);
+    }
+});
+
+actionRetryBtn.addEventListener('click', executePendingAccountAction);
+authOpenBtn.addEventListener('click', () => {
+    openAuthPanel();
+    if (!supabaseService && accountMode === 'guest') initializeAccountAuth();
+});
+authCloseBtn.addEventListener('click', closeAuthPanel);
+authPanel.addEventListener('click', event => {
+    if (event.target === authPanel) closeAuthPanel();
+});
+
+document.addEventListener('keydown', event => {
+    if (!authPanel.hidden && event.key === 'Tab') {
+        const focusable = [...authPanel.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+            .filter(element => !element.closest('[hidden]') && element.offsetParent !== null);
+        if (focusable.length) {
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+        return;
+    }
+    if (promoModal.classList.contains('open') && event.key === 'Tab') {
+        const focusable = [...promoModal.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+            .filter(element => element.offsetParent !== null);
+        if (focusable.length) {
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        }
+        return;
+    }
+    if (event.key !== 'Escape') return;
+    if (!authPanel.hidden) closeAuthPanel();
+    else if (promoModal.classList.contains('open')) closePromoModal();
+    else if (betModal.classList.contains('open')) closeBetModal();
+});
+
 // Підрахунок виграшу
 function evaluateWin() {
     let totalWin = 0;
@@ -431,8 +1109,20 @@ function highlightWinningRows(rows) {
 }
 // Події
 function restartGame() {
-    if (isSpinning) return;
-    if (!window.confirm('Скинути баланс до 1000$ і почати заново?')) return;
+    if (isSpinning || accountActionInFlight || pendingAccountAction) return;
+    if (!window.confirm(translate('Скинути баланс до 1000$ і почати заново?'))) return;
+
+    if (accountMode === 'authenticated') {
+        try {
+            pendingAccountAction = { type: 'reset', ownerId: accountProfile.id, requestId: createRequestId(), payload: {} };
+            updateUI(0);
+            executePendingAccountAction();
+        } catch (error) {
+            showAuthError(error);
+        }
+        return;
+    }
+    if (accountMode !== 'guest') return;
 
     balance = 1000;
     completedSpinCount = 0;
@@ -448,14 +1138,24 @@ restartBtn.addEventListener('click', restartGame);
 spinBtn.addEventListener('click', () => spin(false));
 megaSpinBtn.addEventListener('click', () => spin(true));
 freeBonusBtn.addEventListener('click', () => {
-    if (balance < 100 && !isSpinning) {
-        balance += 100;
-        saveBalance();
-        updateUI(0);
+    if (isSpinning || accountActionInFlight || pendingAccountAction || balance >= 100) return;
+    if (accountMode === 'authenticated') {
+        try {
+            pendingAccountAction = { type: 'bonus', ownerId: accountProfile.id, requestId: createRequestId(), payload: {} };
+            updateUI(0);
+            executePendingAccountAction();
+        } catch (error) {
+            showAuthError(error);
+        }
+        return;
     }
+    if (accountMode !== 'guest') return;
+    balance += 100;
+    saveBalance();
+    updateUI(0);
 });
 function openBetModal() {
-    if (isSpinning) return;
+    if (isSpinning || accountActionInFlight || pendingAccountAction || (accountMode !== 'guest' && accountMode !== 'authenticated')) return;
     renderBetsModal();
     betModal.classList.add('open');
     closeModalBtn.focus();
@@ -489,4 +1189,5 @@ window.addEventListener('resize', () => {
 initBulbs();
 renderBetsModal();
 updateUI(0);
+initializeAccountAuth();
 setTimeout(renderStaticReels, 30);
